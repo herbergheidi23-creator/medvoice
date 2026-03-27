@@ -1,0 +1,45 @@
+{
+  "name": "Translation",
+  "type": "object",
+  "properties": {
+    "source_language": {
+      "type": "string",
+      "description": "The source language code"
+    },
+    "target_language": {
+      "type": "string",
+      "description": "The target language code"
+    },
+    "source_text": {
+      "type": "string",
+      "description": "The original text to translate"
+    },
+    "translated_text": {
+      "type": "string",
+      "description": "The translated text"
+    },
+    "medical_notes": {
+      "type": "string",
+      "description": "Additional medical context or notes about the translation"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "symptoms",
+        "diagnosis",
+        "prescription",
+        "instructions",
+        "general",
+        "emergency"
+      ],
+      "default": "general",
+      "description": "Category of the medical translation"
+    }
+  },
+  "required": [
+    "source_language",
+    "target_language",
+    "source_text",
+    "translated_text"
+  ]
+}
