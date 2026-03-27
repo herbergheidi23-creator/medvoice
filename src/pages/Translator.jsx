@@ -1,26 +1,22 @@
 import React, { useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { ArrowLeftRight, Languages, Sparkles, History, Trash2 } from "lucide-react";
-import { motion } from "framer-motion";
+import { Textarea } from "@/components/ui/textarea";
+import { BookOpen, Upload, Sparkles, History, Trash2, FileText, Copy, Check, Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
-
-import LanguageSelector, { LANGUAGES } from "../components/translator/LanguageSelector";
-import CategoryBadge, { CATEGORIES } from "../components/translator/CategoryBadge";
-import TranslationPanel from "../components/translator/TranslationPanel";
-import HistoryItem from "../components/translator/HistoryItem";
-import MedicalNotes from "../components/translator/MedicalNotes";
+import ReactMarkdown from "react-markdown";
+import { format } from "date-fns";
 
 export default function Translator() {
-  const [sourceLang, setSourceLang] = useState("en");
-  const [targetLang, setTargetLang] = useState("es");
-  const [sourceText, setSourceText] = useState("");
-  const [translatedText, setTranslatedText] = useState("");
-  const [medicalNotes, setMedicalNotes] = useState("");
-  const [category, setCategory] = useState("general");
-  const [isTranslating, setIsTranslating] = useState(false);
+  const [inputText, setInputText] = useState("");
+  const [simplifiedText, setSimplifiedText] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [fileName, setFileName] = useState("");
 
   const queryClient = useQueryClient();
 
@@ -29,77 +25,93 @@ export default function Translator() {
     queryFn: () => base44.entities.Translation.list("-created_date", 50),
   });
 
-  const swapLanguages = () => {
-    setSourceLang(targetLang);
-    setTargetLang(sourceLang);
-    setSourceText(translatedText);
-    setTranslatedText(sourceText);
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    setFileName(file.name);
+
+    const { file_url } = await base44.integrations.Core.UploadFile({ file });
+
+    const result = await base44.integrations.Core.ExtractDataFromUploadedFile({
+      file_url,
+      json_schema: {
+        type: "object",
+        properties: {
+          text: { type: "string", description: "All text content from the document" },
+        },
+      },
+    });
+
+    const extracted = result?.output?.text || "";
+    setInputText(extracted);
+    setIsUploading(false);
+    toast.success("File uploaded — ready to simplify!");
+    e.target.value = "";
   };
 
-  const handleTranslate = async () => {
-    if (!sourceText.trim()) {
-      toast.error("Please enter text to translate");
+  const handleSimplify = async () => {
+    if (!inputText.trim()) {
+      toast.error("Please enter or upload medical text first");
       return;
     }
 
-    setIsTranslating(true);
-    setTranslatedText("");
-    setMedicalNotes("");
-
-    const sourceLangName = LANGUAGES.find((l) => l.code === sourceLang)?.name;
-    const targetLangName = LANGUAGES.find((l) => l.code === targetLang)?.name;
-    const categoryLabel = CATEGORIES.find((c) => c.value === category)?.label;
+    setIsProcessing(true);
+    setSimplifiedText("");
 
     const result = await base44.integrations.Core.InvokeLLM({
-      prompt: `You are a professional medical translator. Translate the following medical text from ${sourceLangName} to ${targetLangName}.
+      prompt: `You are a friendly medical translator who explains complex medical language in simple, everyday words that anyone — including someone with no medical background — can understand.
 
-Category: ${categoryLabel}
+Take the following medical text and rewrite it in plain, easy-to-read language. Use short sentences. Avoid all medical jargon. If a medical term is unavoidable, explain it in parentheses right after using simple words.
 
-Source text:
-"${sourceText}"
+Structure your response clearly:
+- Start with a **Summary** (2-3 sentences of what this document/text is about in simple terms)
+- Then a **What This Means For You** section explaining the key points
+- If there are any **Next Steps** or actions mentioned, list them simply
+- End with a short **Key Terms Explained** section defining any medical words used, in plain language
 
-Provide:
-1. An accurate medical translation
-2. Any important medical context, terminology notes, or warnings about the translation (e.g., terms that may have different meanings in different medical contexts, cultural considerations, or important nuances)
+Be warm, reassuring, and clear. Write as if you're explaining to a friend.
 
-Be precise with medical terminology. If there are medical terms, use the standard medical terms in the target language.`,
+Medical text to simplify:
+"""
+${inputText}
+"""`,
       response_json_schema: {
         type: "object",
         properties: {
-          translated_text: {
+          simplified_text: {
             type: "string",
-            description: "The translated medical text",
-          },
-          medical_notes: {
-            type: "string",
-            description: "Important medical context, terminology notes, or warnings about this translation",
+            description: "The fully simplified plain-language explanation, formatted with markdown headings and bullets",
           },
         },
       },
     });
 
-    setTranslatedText(result.translated_text);
-    setMedicalNotes(result.medical_notes);
-    setIsTranslating(false);
+    setSimplifiedText(result.simplified_text);
+    setIsProcessing(false);
 
     await base44.entities.Translation.create({
-      source_language: sourceLang,
-      target_language: targetLang,
-      source_text: sourceText,
-      translated_text: result.translated_text,
-      medical_notes: result.medical_notes || "",
-      category: category,
+      source_language: "medical",
+      target_language: "plain",
+      source_text: inputText.slice(0, 2000),
+      translated_text: result.simplified_text,
+      medical_notes: "",
+      category: "general",
     });
     queryClient.invalidateQueries({ queryKey: ["translations"] });
   };
 
-  const loadFromHistory = (translation) => {
-    setSourceLang(translation.source_language);
-    setTargetLang(translation.target_language);
-    setSourceText(translation.source_text);
-    setTranslatedText(translation.translated_text);
-    setMedicalNotes(translation.medical_notes || "");
-    setCategory(translation.category || "general");
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(simplifiedText);
+    setCopied(true);
+    toast.success("Copied to clipboard!");
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const loadHistory = (item) => {
+    setInputText(item.source_text);
+    setSimplifiedText(item.translated_text);
     setShowHistory(false);
   };
 
@@ -114,16 +126,16 @@ Be precise with medical terminology. If there are medical terms, use the standar
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
-      <header className="border-b border-border/60 bg-card/80 backdrop-blur-md sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <header className="border-b border-border/60 bg-card sticky top-0 z-20 shadow-sm">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
-              <Languages className="w-5 h-5 text-primary" />
+            <div className="w-10 h-10 rounded-2xl bg-primary flex items-center justify-center shadow-md shadow-primary/30">
+              <BookOpen className="w-5 h-5 text-primary-foreground" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight text-foreground">MedTranslate</h1>
-              <p className="text-[10px] uppercase tracking-widest text-muted-foreground font-medium -mt-0.5">
-                Medical Translation
+              <h1 className="text-base font-bold text-foreground leading-tight">Plain Medical</h1>
+              <p className="text-[10px] text-muted-foreground font-medium">
+                Medical words → Simple English
               </p>
             </div>
           </div>
@@ -131,12 +143,12 @@ Be precise with medical terminology. If there are medical terms, use the standar
             variant="ghost"
             size="sm"
             onClick={() => setShowHistory(!showHistory)}
-            className="relative"
+            className="gap-2 text-muted-foreground hover:text-foreground"
           >
-            <History className="w-4 h-4 mr-2" />
-            History
+            <History className="w-4 h-4" />
+            <span className="hidden sm:inline">History</span>
             {history.length > 0 && (
-              <span className="ml-1.5 text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-full font-medium">
+              <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-full font-semibold">
                 {history.length}
               </span>
             )}
@@ -144,127 +156,198 @@ Be precise with medical terminology. If there are medical terms, use the standar
         </div>
       </header>
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
-        {/* Language Selection Row */}
-        <div className="flex items-end gap-3 mb-6">
-          <div className="flex-1">
-            <LanguageSelector
-              value={sourceLang}
-              onChange={setSourceLang}
-              label="From"
-            />
-          </div>
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={swapLanguages}
-            className="h-12 w-12 shrink-0 border-border/60 hover:bg-primary/5 hover:border-primary/30 transition-all"
-          >
-            <ArrowLeftRight className="w-4 h-4" />
-          </Button>
-          <div className="flex-1">
-            <LanguageSelector
-              value={targetLang}
-              onChange={setTargetLang}
-              label="To"
-            />
-          </div>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+        {/* Hero Banner */}
+        <div className="rounded-2xl bg-gradient-to-br from-primary/10 via-accent/40 to-background border border-primary/10 p-6">
+          <h2 className="text-2xl font-bold text-foreground mb-1">Understand Your Medical Documents</h2>
+          <p className="text-muted-foreground text-sm leading-relaxed max-w-xl">
+            Paste confusing medical text or upload a file — we'll turn it into simple, plain words anyone can understand. No medical degree required.
+          </p>
         </div>
 
-        {/* Category Selection */}
-        <div className="mb-6">
-          <label className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-2 block">
-            Category
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((cat) => (
-              <CategoryBadge
-                key={cat.value}
-                category={cat.value}
-                selected={category === cat.value}
-                onClick={setCategory}
+        {/* Input Section */}
+        <div className="bg-card rounded-2xl border border-border/60 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-5 pt-5 pb-3">
+            <label className="text-sm font-semibold text-foreground">
+              Your Medical Text
+            </label>
+            {/* Upload Button */}
+            <label className="cursor-pointer">
+              <input
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.txt,.doc,.docx"
+                className="hidden"
+                onChange={handleFileUpload}
+                disabled={isUploading}
               />
-            ))}
+              <div className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all ${
+                isUploading
+                  ? "border-primary/30 bg-primary/5 text-primary"
+                  : "border-border hover:border-primary/40 hover:bg-primary/5 text-muted-foreground hover:text-primary cursor-pointer"
+              }`}>
+                {isUploading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4" />
+                )}
+                {isUploading ? "Uploading..." : "Upload File"}
+              </div>
+            </label>
+          </div>
+
+          {fileName && (
+            <div className="mx-5 mb-2 flex items-center gap-2 text-xs text-primary bg-primary/5 border border-primary/15 rounded-lg px-3 py-2">
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate font-medium">{fileName}</span>
+            </div>
+          )}
+
+          <Textarea
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            placeholder="Paste your medical report, prescription, diagnosis, doctor's notes, lab results, or any confusing medical text here..."
+            className="min-h-[180px] resize-none border-0 rounded-none focus-visible:ring-0 px-5 py-3 text-sm leading-relaxed bg-card placeholder:text-muted-foreground/50"
+          />
+          <div className="px-5 py-4 border-t border-border/40 flex items-center justify-between">
+            <span className="text-xs text-muted-foreground">
+              {inputText.trim() ? `${inputText.split(/\s+/).filter(Boolean).length} words` : "Supports PDF, images, text files"}
+            </span>
+            {inputText && (
+              <button
+                onClick={() => { setInputText(""); setFileName(""); setSimplifiedText(""); }}
+                className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+              >
+                Clear
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Translation Panels */}
-        <div className="grid md:grid-cols-2 gap-4 mb-6">
-          <TranslationPanel
-            value={sourceText}
-            onChange={setSourceText}
-            placeholder="Enter medical text to translate..."
-            label="Source Text"
-          />
-          <TranslationPanel
-            value={translatedText}
-            readOnly
-            isLoading={isTranslating}
-            placeholder="Translation will appear here..."
-            label="Translation"
-          />
-        </div>
-
-        {/* Medical Notes */}
-        <div className="mb-6">
-          <MedicalNotes notes={medicalNotes} />
-        </div>
-
-        {/* Translate Button */}
+        {/* Simplify Button */}
         <motion.div whileTap={{ scale: 0.98 }}>
           <Button
-            onClick={handleTranslate}
-            disabled={isTranslating || !sourceText.trim()}
-            className="w-full h-13 text-base font-medium bg-primary hover:bg-primary/90 shadow-lg shadow-primary/20"
+            onClick={handleSimplify}
+            disabled={isProcessing || !inputText.trim()}
             size="lg"
+            className="w-full h-14 text-base font-semibold bg-primary hover:bg-primary/90 shadow-lg shadow-primary/25 rounded-xl"
           >
-            <Sparkles className="w-4 h-4 mr-2" />
-            {isTranslating ? "Translating..." : "Translate"}
+            {isProcessing ? (
+              <>
+                <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                Simplifying your text...
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-5 h-5 mr-2" />
+                Explain This In Simple Words
+              </>
+            )}
           </Button>
         </motion.div>
 
-        {/* History Panel */}
-        {showHistory && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mt-10"
-          >
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-foreground">Translation History</h2>
-              {history.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={clearHistory}
-                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                >
-                  <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                  Clear All
-                </Button>
-              )}
-            </div>
-            {history.length === 0 ? (
-              <div className="text-center py-12 text-muted-foreground">
-                <History className="w-8 h-8 mx-auto mb-3 opacity-40" />
-                <p className="text-sm">No translations yet</p>
+        {/* Output Section */}
+        <AnimatePresence>
+          {(simplifiedText || isProcessing) && (
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="bg-card rounded-2xl border border-primary/20 shadow-sm overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-border/40 bg-accent/30">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                  <span className="text-sm font-semibold text-foreground">Plain English Explanation</span>
+                </div>
+                {simplifiedText && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleCopy}
+                    className="h-8 px-3 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? "Copied!" : "Copy"}
+                  </Button>
+                )}
               </div>
-            ) : (
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {history.map((t) => (
-                  <HistoryItem key={t.id} translation={t} onClick={loadFromHistory} />
-                ))}
-              </div>
-            )}
-          </motion.div>
-        )}
 
-        {/* Footer Disclaimer */}
-        <div className="mt-12 text-center">
-          <p className="text-[11px] text-muted-foreground/60 max-w-md mx-auto leading-relaxed">
-            This tool uses AI for medical translations. Always verify critical medical translations with a certified medical interpreter. Not intended for emergency medical decisions.
-          </p>
-        </div>
+              {isProcessing && !simplifiedText ? (
+                <div className="flex flex-col items-center justify-center py-16 gap-3">
+                  <Loader2 className="w-7 h-7 text-primary animate-spin" />
+                  <p className="text-sm text-muted-foreground">Reading your medical text...</p>
+                </div>
+              ) : (
+                <div className="px-5 py-5">
+                  <div className="prose prose-sm max-w-none text-foreground
+                    prose-headings:text-foreground prose-headings:font-bold prose-headings:text-base
+                    prose-p:text-sm prose-p:leading-relaxed prose-p:text-foreground/85
+                    prose-li:text-sm prose-li:text-foreground/85
+                    prose-strong:text-foreground prose-strong:font-semibold
+                    prose-h2:mt-5 prose-h2:mb-2 prose-h3:mt-4 prose-h3:mb-1.5
+                    prose-ul:mt-1 prose-li:mt-0.5">
+                    <ReactMarkdown>{simplifiedText}</ReactMarkdown>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* History Panel */}
+        <AnimatePresence>
+          {showHistory && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="bg-card rounded-2xl border border-border/60 shadow-sm overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-5 py-4 border-b border-border/40">
+                <h3 className="font-semibold text-foreground">Recent Translations</h3>
+                {history.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearHistory}
+                    className="text-xs text-destructive hover:text-destructive hover:bg-destructive/10 h-8 gap-1.5"
+                  >
+                    <Trash2 className="w-3 h-3" /> Clear All
+                  </Button>
+                )}
+              </div>
+              {history.length === 0 ? (
+                <div className="text-center py-10 text-muted-foreground text-sm">No history yet</div>
+              ) : (
+                <div className="divide-y divide-border/40">
+                  {history.map((item) => (
+                    <button
+                      key={item.id}
+                      onClick={() => loadHistory(item)}
+                      className="w-full text-left px-5 py-4 hover:bg-muted/40 transition-colors group"
+                    >
+                      <p className="text-sm font-medium text-foreground line-clamp-1 group-hover:text-primary transition-colors">
+                        {item.source_text}
+                      </p>
+                      <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">
+                        {item.translated_text?.replace(/[#*]/g, "").slice(0, 100)}...
+                      </p>
+                      <p className="text-[10px] text-muted-foreground/60 mt-1.5">
+                        {format(new Date(item.created_date), "MMM d, yyyy · h:mm a")}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Disclaimer */}
+        <p className="text-center text-[11px] text-muted-foreground/50 leading-relaxed max-w-md mx-auto pb-4">
+          This tool simplifies medical language for understanding only. Always talk to your doctor or healthcare provider before making any medical decisions.
+        </p>
       </div>
     </div>
   );
