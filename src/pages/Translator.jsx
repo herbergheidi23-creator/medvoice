@@ -32,23 +32,33 @@ export default function Translator() {
     setIsUploading(true);
     setFileName(file.name);
 
-    const { file_url } = await base44.integrations.Core.UploadFile({ file });
+    try {
+      const { file_url } = await base44.integrations.Core.UploadFile({ file });
 
-    const result = await base44.integrations.Core.ExtractDataFromUploadedFile({
-      file_url,
-      json_schema: {
-        type: "object",
-        properties: {
-          text: { type: "string", description: "All text content from the document" },
+      const result = await base44.integrations.Core.ExtractDataFromUploadedFile({
+        file_url,
+        json_schema: {
+          type: "object",
+          properties: {
+            text: { type: "string", description: "All text content from the document" },
+          },
         },
-      },
-    });
+      });
 
-    const extracted = result?.output?.text || "";
-    setInputText(extracted);
-    setIsUploading(false);
-    toast.success("File uploaded — ready to simplify!");
-    e.target.value = "";
+      const extracted = result?.output?.text || "";
+      if (!extracted.trim()) {
+        toast.error("Couldn't read text from this file. Try a PDF or image.");
+      } else {
+        setInputText(extracted);
+        toast.success("File uploaded — ready to simplify!");
+      }
+    } catch (err) {
+      toast.error("Unsupported file type. Please upload a PDF, image (PNG/JPG), or text file.");
+      setFileName("");
+    } finally {
+      setIsUploading(false);
+      e.target.value = "";
+    }
   };
 
   const handleSimplify = async () => {
@@ -176,7 +186,7 @@ ${inputText}
             <label className="cursor-pointer">
               <input
                 type="file"
-                accept=".pdf,.png,.jpg,.jpeg,.txt,.doc,.docx"
+                accept=".pdf,.png,.jpg,.jpeg"
                 className="hidden"
                 onChange={handleFileUpload}
                 disabled={isUploading}
