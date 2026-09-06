@@ -1,0 +1,86 @@
+{
+  "name": "Document",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Document title"
+    },
+    "file_url": {
+      "type": "string",
+      "description": "URL to the uploaded file"
+    },
+    "file_type": {
+      "type": "string",
+      "description": "MIME type or extension of the file"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "lab_result",
+        "prescription",
+        "imaging",
+        "report",
+        "insurance",
+        "other"
+      ],
+      "default": "other",
+      "description": "Category of medical document"
+    },
+    "content": {
+      "type": "string",
+      "description": "Extracted text content from the file"
+    },
+    "simplified_text": {
+      "type": "string",
+      "description": "Plain English simplification of the document"
+    },
+    "notes": {
+      "type": "string",
+      "description": "Personal notes about the document"
+    }
+  },
+  "required": [
+    "title",
+    "file_url"
+  ],
+  "rls": {
+    "create": {},
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

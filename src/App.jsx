@@ -7,6 +7,11 @@ import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import UserNotRegisteredError from '@/components/UserNotRegisteredError';
 // Add page imports here
 import Translator from './pages/Translator';
+import Documents from './pages/Documents';
+import HealthProfile from './pages/HealthProfile';
+import Medications from './pages/Medications';
+import Appointments from './pages/Appointments';
+import Layout from '@/components/Layout';
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -34,8 +39,14 @@ const AuthenticatedApp = () => {
   // Render the main app
   return (
     <Routes>
-      <Route path="/" element={<Translator />} />
-      <Route path="*" element={<PageNotFound />} />
+      <Route element={<Layout />}>
+        <Route path="/" element={<Translator />} />
+        <Route path="/documents" element={<Documents />} />
+        <Route path="/profile" element={<HealthProfile />} />
+        <Route path="/medications" element={<Medications />} />
+        <Route path="/appointments" element={<Appointments />} />
+        <Route path="*" element={<PageNotFound />} />
+      </Route>
     </Routes>
   );
 };

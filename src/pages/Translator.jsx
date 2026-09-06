@@ -3,7 +3,7 @@ import { base44 } from "@/api/base44Client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { BookOpen, Upload, Sparkles, History, Trash2, FileText, Copy, Check, Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import { Upload, Sparkles, History, Trash2, FileText, Copy, Check, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
@@ -135,38 +135,25 @@ ${inputText}
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
-      <header className="border-b border-border/60 bg-card sticky top-0 z-20 shadow-sm">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-primary flex items-center justify-center shadow-md shadow-primary/30">
-              <BookOpen className="w-5 h-5 text-primary-foreground" />
-            </div>
-            <div>
-              <h1 className="text-base font-bold text-foreground leading-tight">Plain Medical</h1>
-              <p className="text-[10px] text-muted-foreground font-medium">
-                Medical words → Simple English
-              </p>
-            </div>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowHistory(!showHistory)}
-            className="gap-2 text-muted-foreground hover:text-foreground"
-          >
-            <History className="w-4 h-4" />
-            <span className="hidden sm:inline">History</span>
-            {history.length > 0 && (
-              <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-full font-semibold">
-                {history.length}
-              </span>
-            )}
-          </Button>
-        </div>
-      </header>
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-2 flex items-center justify-between">
+        <h1 className="text-xl font-bold text-foreground">Simplify</h1>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setShowHistory(!showHistory)}
+          className="gap-2 text-muted-foreground hover:text-foreground"
+        >
+          <History className="w-4 h-4" />
+          <span className="hidden sm:inline">History</span>
+          {history.length > 0 && (
+            <span className="text-[10px] bg-primary/10 text-primary px-1.5 py-0.5 rounded-full font-semibold">
+              {history.length}
+            </span>
+          )}
+        </Button>
+      </div>
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-4 space-y-6">
 
         {/* Hero Banner */}
         <div className="rounded-2xl bg-gradient-to-br from-primary/10 via-accent/40 to-background border border-primary/10 p-6">
